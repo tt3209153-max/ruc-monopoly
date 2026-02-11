@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RUC 大富翁：实事求是 Pro 版</title>
+    <style>
+        :root {
+            --ruc-red: #CE1126; /* 人大红 */
+            --ruc-gray: #555555;
+            --bg-color: #f8f9fa;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: #333;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 0;
+            padding: 20px;
+        }
+
+        h1 { color: var(--ruc-red); margin-bottom: 5px; font-weight: 800; letter-spacing: 1px; }
+        .subtitle { font-size: 14px; color: #666; margin-bottom: 20px; }
+
+        /* 游戏布局 */
+        #game-container {
+            display: flex;
+            justify-content: center;
+            max-width: 1000px;
+            width: 100%;
+            position: relative;
+        }
+
+        /* 地图 Grid */
+        #board {
+            display: grid;
+            grid-template-columns: repeat(6, 100px);
+            grid-template-rows: repeat(6, 100px);
+            gap: 5px;
+            background-color: var(--ruc-red);
+            border: 6px solid var(--ruc-red);
+            border-radius: 8px;
+            padding: 5px;
+            box-shadow: 0 10px 25px rgba(206, 17, 38, 0.2);
+        }
+
+        /* 格子样式 */
+        .tile {
+            background-color: #fff;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 4px;
+            font-size: 11px;
+            text-align: center;
+            position: relative;
+            border-radius: 2px;
+            user-select: none;
+        }
+        
+        .tile-header { height: 16px; margin-bottom: 2px; border-radius: 2px; }
+        .tile-name { font-weight: bold; font-size: 12px; line-height: 1.2; margin-top: 2px; }
+        .tile-price { font-size: 10px; color: #888; margin-bottom: 2px; }
+
+        /* 颜色组 */
+        .tile[data-group="cheap"] .tile-header { background: #81D4FA; }
+        .tile[data-group="normal"] .tile-header { background: #FFD54F; }
+        .tile[data-group="expensive"] .tile-header { background: #EF5350; }
+        .tile[data-type="chance"] { background: #E1BEE7; border: 1px dashed #BA68C8; }
+        .tile[data-type="corner"] { background: #f0f0f0; }
+
+        /* 玩家棋子 */
+        .token {
+            width: 24px; height: 24px;
+            border-radius: 50%;
+            position: absolute;
+            z-index: 10;
+            transition: all 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            border: 2px solid white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            font-weight: bold;
+            color: white;
+        }
+        #p1-token { background: var(--ruc-red); } /* 我 */
+        #p2-token { background: #333; } /* 卷王 */
+
+        /* 所有权标记 */
+        .owner-flag {
+            position: absolute; top: 2px; right: 2px;
+            width: 8px; height: 8px; border-radius: 50%;
+        }
+
+        /* 中控台 */
+        #center-area {
+            grid-column: 2 / 6;
+            grid-row: 2 / 6;
+            background: white;
+            display: flex;
+            flex-direction: column;
+            padding: 15px;
+            position: relative;
+        }
+
+        .player-card {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 10px; border-bottom: 1px solid #eee;
+        }
+        .money { font-size: 20px; font-weight: bold; color: var(--ruc-red); }
+        .status-badge { font-size: 10px; padding: 2px 6px; border-radius: 4px; background: #eee; color: #666; }
+
+        #log-window {
+            flex: 1; overflow-y: auto;
+            border: 1px solid #eee; background: #fafafa;
+            margin: 10px 0; padding: 10px;
+            font-size: 12px; line-height: 1.6;
+        }
+        .log-item { margin-bottom: 6px; border-bottom: 1px dashed #e0e0e0; padding-bottom: 4px; }
+        .log-highlight { color: var(--ruc-red); font-weight: bold; }
+        
+        button#roll-btn {
+            background: var(--ruc-red); color: white;
+            border: none; padding: 12px; font-size: 16px; font-weight: bold;
+            border-radius: 4px; cursor: pointer; width: 100%;
+            transition: background 0.2s;
+        }
+        button#roll-btn:disabled { background: #ccc; cursor: not-allowed; }
+        button#roll-btn:active { transform: scale(0.98); }
+
+        /* 弹窗 */
+        #modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.6);
+            display: none; align-items: center; justify-content: center; z-index: 100;
+        }
+        .modal-box {
+            background: white; width: 320px; padding: 25px;
+            border-radius: 8px; text-align: center;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            border-top: 6px solid var(--ruc-red);
+        }
+        .modal-btn-group { margin-top: 20px; display: flex; gap: 10px; justify-content: center; }
+        .btn-action {
+            flex: 1; padding: 10px; border: none; border-radius: 4px;
+            cursor: pointer; font-weight: bold;
+        }
+        .btn-confirm { background: var(--ruc-red); color: white; }
+        .btn-cancel { background: #eee; color: #333; }
+
+    </style>
+</head>
+<body>
+
+    <h1>RUC Monopoly</h1>
+    <div class="subtitle">国民表率 · 社会栋梁 · 还有大富翁</div>
+
+    <div id="game-container">
+        <div id="board">
+            <div id="p1-token" class="token">我</div>
+            <div id="p2-token" class="token">卷</div>
+
+            <div id="center-area">
+                <div class="player-card">
+                    <div>
+                        <div style="font-weight:bold">RUCer (我)</div>
+                        <div class="status-badge" id="p1-status">自由身</div>
+                    </div>
+                    <div class="money">₮<span id="p1-money">5000</span></div>
+                </div>
+                <div class="player-card">
+                    <div>
+                        <div style="font-weight:bold">卷王同学</div>
+                        <div class="status-badge" id="p2-status">自由身</div>
+                    </div>
+                    <div class="money">₮<span id="p2-money">5000</span></div>
+                </div>
+
+                <div id="log-window">
+                    <div class="log-item">辅导员：欢迎新同学来到中国人民大学！</div>
+                    <div class="log-item">Tips：多去图书馆，少去教务处。</div>
+                </div>
+
+                <button id="roll-btn" onclick="game.roll()">🎲 掷骰子</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-overlay">
+        <div class="modal-box">
+            <h3 id="m-title">事件</h3>
+            <p id="m-desc">内容描述</p>
+            <div class="modal-btn-group" id="m-btns"></div>
+        </div>
+    </div>
+
+    <script>
+        // --- RUC 特色配置 ---
+        const mapData = [
+            // Bottom Row (Right to Left) -> indices 0-5 in visual loop? 
+            // Let's stick to the logical Loop: 0->19 clockwise from Bottom-Right corner?
+            // Actually, let's map coordinates manually to be safe.
+            // Grid 6x6. 
+            // Path: (6,6)->(6,1) [Bottom], (5,1)->(1,1) [Left], (1,2)->(1,6) [Top], (2,6)->(5,6) [Right]
+            
+            // 底栏 (Bottom) - 6,6 到 6,1
+            { name: "东门 (Go)", type: "start", grid: [6, 6] },
+            { name: "知行楼", price: 800, rent: 100, group: "cheap", grid: [6, 5] },
+            { name: "品园", price: 1000, rent: 150, group: "cheap", grid: [6, 4] },
+            { name: "机会", type: "chance", grid: [6, 3] },
+            { name: "北区食堂", type: "bonus", desc: "干饭时刻", grid: [6, 2] }, // 稍微调整位置
+            { name: "教务处", type: "jail", desc: "暂停一回合", grid: [6, 1] }, // Jail at Corner
+
+            // 左栏 (Left) - 5,1 到 1,1
+            { name: "明法楼", price: 2000, rent: 300, group: "normal", grid: [5, 1] },
+            { name: "明商楼", price: 2200, rent: 350, group: "normal", grid: [4, 1] },
+            { name: "机会", type: "chance", grid: [3, 1] },
+            { name: "明德主楼", price: 2500, rent: 400, group: "normal", grid: [2, 1] },
+            { name: "一勺池", type: "parking", desc: "发呆胜地", grid: [1, 1] }, // Free Parking Corner
+
+            // 顶栏 (Top) - 1,2 到 1,6
+            { name: "公教一楼", price: 2800, rent: 450, group: "expensive", grid: [1, 2] },
+            { name: "机会", type: "chance", grid: [1, 3] },
+            { name: "求是楼", price: 3000, rent: 500, group: "expensive", grid: [1, 4] },
+            { name: "科研楼", price: 3200, rent: 550, group: "expensive", grid: [1, 5] },
+            { name: "西门", type: "bonus", desc: "拿快递", grid: [1, 6] }, // Corner 
+
+            // 右栏 (Right) - 2,6 到 5,6
+            { name: "藏书馆", price: 3500, rent: 600, group: "expensive", grid: [2, 6] },
+            { name: "图书馆", price: 4000, rent: 800, group: "expensive", grid: [3, 6] },
+            { name: "机会", type: "chance", grid: [4, 6] },
+            { name: "世纪馆", price: 3800, rent: 700, group: "expensive", grid: [5, 6] } 
+        ];
+
+        // RUC 专属随机事件库
+        const rucEvents = [
+            { text: "报名参加“千人百村”社会实践，深入基层，虽然辛苦但获评优秀团队！", money: 800, stop: 0 },
+            { text: "为了“千人百村”调研报告熬了三个通宵，身体被掏空，去校医院挂号。", money: -200, stop: 1 },
+            { text: "参加“一二·九”合唱比赛，排练全勤，综测加分！", money: 500, stop: 0 },
+            { text: "这就是人大！在明德楼迷宫里彻底迷路了，找不到教室...", money: 0, stop: 1 },
+            { text: "全校通选课抢到了“艺术导论”，人品爆发！", money: 300, stop: 0 },
+            { text: "必修课“读史读经典”论文忘了交，教务系统关闭前一秒极限操作。", money: -100, stop: 0 },
+            { text: "校园网崩了，选课系统进不去，心态炸裂，去一勺池冷静一下。", money: 0, stop: 1 },
+            { text: "在图书馆抢到了有插座的座位，学习效率 Max。", money: 200, stop: 0 },
+            { text: "点外卖送到西门，结果被别的同学错拿了，含泪损失。", money: -50, stop: 0 },
+            { text: "获得了“京东奖学金”！", money: 1000, stop: 0 },
+            { text: "体育测试（体测）长跑不及格，报名重测班...", money: -200, stop: 0 }
+        ];
+
+        class Game {
+            constructor() {
+                this.players = [
+                    { id: 0, name: "我", money: 5000, pos: 0, stop: 0, color: "#CE1126" },
+                    { id: 1, name: "卷王", money: 5000, pos: 0, stop: 0, color: "#333" }
+                ];
+                this.turn = 0; 
+                this.tiles = mapData.map(d => ({...d, owner: null}));
+                this.isLocked = false;
+                
+                this.renderMap();
+                this.updateStatus();
+            }
+
+            renderMap() {
+                const board = document.getElementById('board');
+                // Keep tokens and center
+                
+                this.tiles.forEach((t, i) => {
+                    const el = document.createElement('div');
+                    el.className = 'tile';
+                    el.style.gridRow = t.grid[0];
+                    el.style.gridColumn = t.grid[1];
+                    el.id = `tile-${i}`;
+                    
+                    if(t.type) el.dataset.type = t.type;
+                    if(t.group) el.dataset.group = t.group;
+                    if(t.grid[0]===1 && t.grid[1]===6) el.dataset.type = 'corner'; // fix visual
+
+                    let html = `<div class="tile-header"></div><div class="tile-name">${t.name}</div>`;
+                    if(t.price) html += `<div class="tile-price">₮${t.price}</div>`;
+                    else if(t.desc) html += `<div class="tile-price">${t.desc}</div>`;
+                    
+                    el.innerHTML = html;
+                    board.appendChild(el);
+                });
+                
+                // Initial token pos
+                this.moveTokenVisual(0, 0);
+                this.moveTokenVisual(1, 0);
+            }
+
+            log(msg, highlight=false) {
+                const win = document.getElementById('log-window');
+                const div = document.createElement('div');
+                div.className = 'log-item' + (highlight ? ' log-highlight' : '');
+                div.innerText = msg;
+                win.appendChild(div);
+                win.scrollTop = win.scrollHeight;
+            }
+
+            updateStatus() {
+                const p1 = this.players[0];
+                const p2 = this.players[1];
+                document.getElementById('p1-money').innerText = p1.money;
+                document.getElementById('p2-money').innerText = p2.money;
+                document.getElementById('p1-status').innerText = p1.stop > 0 ? `暂停 (${p1.stop})` : "正常";
+                document.getElementById('p2-status').innerText = p2.stop > 0 ? `暂停 (${p2.stop})` : "正常";
+                
+                // Button state
+                const btn = document.getElementById('roll-btn');
+                if (this.turn === 1 || this.isLocked) {
+                    btn.disabled = true;
+                    btn.innerText = this.turn === 1 ? "卷王正在思考..." : "处理中...";
+                } else {
+                    btn.disabled = false;
+                    btn.innerText = "🎲 掷骰子";
+                }
+            }
+
+            moveTokenVisual(pid, tileIdx) {
+                const tile = this.tiles[tileIdx];
+                const el = document.getElementById(pid === 0 ? 'p1-token' : 'p2-token');
+                // Calculate absolute pos based on grid (100px cell + 5px gap)
+                // row/col are 1-based
+                const top = (tile.grid[0] - 1) * 105 + 10; 
+                const left = (tile.grid[1] - 1) * 105 + 10;
+                
+                // Offset slightly for 2 players
+                const offset = pid === 0 ? 15 : 45;
+                el.style.transform = `translate(${left + offset}px, ${top + 60}px)`;
+            }
+
+            async roll() {
+                if(this.isLocked) return;
+                this.isLocked = true;
+                this.updateStatus();
+
+                const p = this.players[this.turn];
+                
+                // Check Stop
+                if(p.stop > 0) {
+                    this.log(`${p.name} 处于暂停状态，跳过回合。`, true);
+                    p.stop--;
+                    await this.sleep(800);
+                    this.nextTurn();
+                    return;
+                }
+
+                const steps = Math.floor(Math.random()*6) + 1;
+                this.log(`${p.name} 掷出了 ${steps} 点`);
+
+                // Move logic
+                for(let i=0; i<steps; i++) {
+                    p.pos = (p.pos + 1) % this.tiles.length;
+                    if(p.pos === 0) {
+                        this.log(`${p.name} 经过东门，获得生活费 800。`);
+                        p.money += 800;
+                    }
+                    this.moveTokenVisual(this.turn, p.pos);
+                    await this.sleep(150);
+                }
+
+                await this.handleTile(p);
+            }
+
+            async handleTile(p) {
+                const t = this.tiles[p.pos];
+                this.log(`${p.name} 到达了 ${t.name}`);
+
+                // Logic switch
+                if (t.type === 'chance') {
+                    const evt = rucEvents[Math.floor(Math.random() * rucEvents.length)];
+                    let msg = `【机会】${evt.text}`;
+                    if(evt.money !== 0) msg += ` (₮${evt.money})`;
+                    if(evt.stop > 0) msg += ` (暂停${evt.stop}回合)`;
+                    
+                    this.showModal("命运抉择", evt.text, [{text:"确定", cb:()=>{}}]);
+                    p.money += evt.money;
+                    p.stop += evt.stop;
+                    this.log(msg, true);
+                    
+                } else if (t.price) {
+                    // Property
+                    if (t.owner === null) {
+                        // Can buy
+                        if (p.id === 0) { // Player
+                            this.showModal("地产出售", `${t.name}\n价格: ₮${t.price} / 租金: ₮${t.rent}`, [
+                                {text: "买下它!", cb: () => this.buy(p, t)},
+                                {text: "算了", cb: () => {}}
+                            ]);
+                        } else { // AI
+                            if (p.money > t.price + 800) this.buy(p, t);
+                        }
+                    } else if (t.owner !== p.id) {
+                        // Pay rent
+                        const owner = this.players[t.owner];
+                        this.log(`支付给 ${owner.name} 租金 ₮${t.rent}`, true);
+                        p.money -= t.rent;
+                        owner.money += t.rent;
+                    }
+                } else if (t.type === 'jail') {
+                    this.log("进入教务处喝茶，暂停一回合。", true);
+                    p.stop = 1;
+                } else if (t.type === 'bonus') {
+                    this.log("心情不错，奖励 300。", true);
+                    p.money += 300;
+                }
+
+                // Wait for modal if player turn and modal is open
+                if (p.id === 0 && document.getElementById('modal-overlay').style.display === 'flex') {
+                    // Wait for user action
+                } else {
+                    await this.sleep(500);
+                    this.nextTurn();
+                }
+            }
+
+            buy(p, t) {
+                if(p.money >= t.price) {
+                    p.money -= t.price;
+                    t.owner = p.id;
+                    this.log(`${p.name} 买下了 ${t.name}`, true);
+                    // Add visual mark
+                    const tileEl = document.getElementById(`tile-${this.tiles.indexOf(t)}`);
+                    const mark = document.createElement('div');
+                    mark.className = 'owner-flag';
+                    mark.style.background = p.color;
+                    tileEl.appendChild(mark);
+                    tileEl.style.borderColor = p.color;
+                }
+            }
+
+            nextTurn() {
+                // Check bankruptcy
+                if(this.players[this.turn].money < 0) {
+                    alert(`${this.players[this.turn].name} 破产了！游戏结束。`);
+                    location.reload();
+                    return;
+                }
+
+                this.turn = 1 - this.turn;
+                this.isLocked = false;
+                this.updateStatus();
+
+                if(this.turn === 1) {
+                    setTimeout(() => this.roll(), 1000);
+                }
+            }
+
+            // Modal System
+            showModal(title, desc, btns) {
+                if(this.turn === 1) return; // AI doesn't show modal
+                
+                const ov = document.getElementById('modal-overlay');
+                document.getElementById('m-title').innerText = title;
+                document.getElementById('m-desc').innerText = desc;
+                const bg = document.getElementById('m-btns');
+                bg.innerHTML = '';
+                
+                btns.forEach(b => {
+                    const btn = document.createElement('button');
+                    btn.className = 'btn-action btn-confirm';
+                    btn.innerText = b.text;
+                    btn.onclick = () => {
+                        ov.style.display = 'none';
+                        b.cb();
+                        this.nextTurn();
+                    };
+                    bg.appendChild(btn);
+                });
+                ov.style.display = 'flex';
+                this.isLocked = true; // Wait for input
+            }
+
+            sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+        }
+
+        const game = new Game();
+    </script>
+</body>
+</html>
